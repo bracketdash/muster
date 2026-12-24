@@ -1,0 +1,9 @@
+{
+  "name": "muster",
+  "private": true,
+  "description": "A game of territory for two to six: raise, grow, split and move your armies on a board of any size or shape, until yours is the last one on it. Play friends on one screen, or the AI.",
+  "scripts": {
+    "test": "node --test",
+    "stamp": "node tools/stamp.js"
+  }
+}

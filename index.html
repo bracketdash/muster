@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Muster</title>
+    <meta name="description" content="A game of territory for two to six: raise, grow, split and move your armies on a board of any size or shape, until yours is the last one on it. Play friends on one screen, or the AI." />
+    <link rel="icon" href="https://bracketdash.github.io/hatchlings/images/egg.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/playset@^1.3/playset.css" />
+    <link rel="stylesheet" href="https://bracketdash.github.io/hatchlings/plugs.css" />
+    <link rel="stylesheet" href="styles.css?v=6f30d4e5" />
+    <script>try { document.documentElement.dataset.psTheme = localStorage.getItem("ps-theme") || "auto"; } catch (e) { document.documentElement.dataset.psTheme = "auto"; }</script>
+    <meta name="theme-color" content="#28343f" />
+  </head>
+  <body>
+    <main class="ps-app">
+      <header class="ps-header">
+        <a class="ps-home egg" href="https://bracketdash.github.io/hatchlings/" aria-label="All Hatchlings" title="All Hatchlings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 1.8c4.4 0 7.8 6.3 7.8 11.6a7.8 7.8 0 0 1-15.6 0C4.2 8.1 7.6 1.8 12 1.8z" /><path d="M4.4 11.8l3.4 2.7 2.7-3.3 3 3.3 2.7-3.3 3.4 2.6" /></svg>
+        </a>
+        <h1>Muster</h1>
+        <div class="ps-header__tools">
+          <ps-help>
+            <h2>How to play Muster</h2>
+            <p>Two to six armies share a board. Be the last one with pieces on it.</p>
+            <h3>Setting up</h3>
+            <p>Take turns placing small pieces on empty squares: 4 each for two players, 3 each for three or four, 2 each for five or six. Who goes first is drawn at random.</p>
+            <h3>Your turn: do one thing</h3>
+            <ul>
+              <li><b>Raise</b> a small piece on an empty square beside one of yours.</li>
+              <li><b>Grow</b> a small into a medium, or a medium into a large.</li>
+              <li><b>Split</b> a large into two mediums, or a medium into two smalls. One stays, and the other goes to an empty square beside it.</li>
+              <li><b>Move</b> a small up to 3 squares, a medium up to 2, or a large 1. It can turn on the way, but can’t pass through other pieces.</li>
+            </ul>
+            <p>Squares are beside each other up, down, left and right, not at the corners. You have 6 small pieces, 4 medium and 2 large, and that’s the most you can have on the board at once.</p>
+            <h3>Battles</h3>
+            <ul>
+              <li>Move onto someone’s piece to attack it. A bigger piece always beats a smaller one.</li>
+              <li>Between pieces of the same size, each side rolls a die. The higher roll wins, ties are rolled again, and the loser’s piece is removed.</li>
+              <li>A smaller piece can’t attack a bigger one.</li>
+            </ul>
+            <p>If you have nothing you can do, your turn is skipped.</p>
+            <h3>How it ends</h3>
+            <p>Normally, when only one army is left. That can take a very long time, since a piece you lose can be raised again next turn. So you can choose a number of rounds instead: after that many, the strongest army wins. If it’s too close, you play on until one is ahead, by at least 2 in a game for two. A small counts 1, a medium 2 and a large 3. In these games the first turn moves along by one army each round while three or more are left, so nobody always goes last.</p>
+            <h3>Tips</h3>
+            <ul>
+              <li>An army with no empty squares beside it can’t raise. Hem it in, then finish it off.</li>
+              <li>Pips show a piece’s size, and each army has its own shape as well as its color.</li>
+            </ul>
+          </ps-help>
+          <ps-theme-toggle></ps-theme-toggle>
+        </div>
+      </header>
+
+      <div class="ps-container ps-panes" id="setup">
+        <div class="ps-pane">
+          <h2 class="ps-turn" id="setup-title" tabindex="-1">The board</h2>
+          <div id="shapes" class="ps-segmented--block"></div>
+          <div class="tray"><div class="board" id="plan" role="group" aria-label="The board: tap a square to take it out or put it back"></div></div>
+          <p class="ps-hint ps-hint--board" id="plan-hint" aria-live="polite"></p>
+          <div class="ps-row sizes">
+            <span class="ps-label">Wide</span><div class="ps-stepper" role="group" aria-label="Columns"><button type="button" data-size="cols" data-by="-1" aria-label="One column fewer"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button><output id="cols"></output><button type="button" data-size="cols" data-by="1" aria-label="One column more"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8h10M8 3v10" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button></div>
+            <span class="ps-label">Tall</span><div class="ps-stepper" role="group" aria-label="Rows"><button type="button" data-size="rows" data-by="-1" aria-label="One row fewer"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button><output id="rows"></output><button type="button" data-size="rows" data-by="1" aria-label="One row more"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8h10M8 3v10" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg></button></div>
+            <button type="button" id="another">Another</button>
+          </div>
+        </div>
+        <div class="ps-pane">
+          <h2 class="ps-label">Players</h2>
+          <div id="players" class="ps-segmented--block"></div>
+          <div class="who" data-screen="setup"><div id="seats"></div></div>
+          <h2 class="ps-label">The game ends</h2>
+          <div id="ends" class="ps-segmented--block"></div>
+          <p class="ps-hint" id="ends-hint"></p>
+          <button type="button" class="ps-btn--primary ps-btn--block" id="start">Start</button>
+          <button type="button" class="ps-btn--block" id="resume" hidden>Back to your game</button>
+        </div>
+      </div>
+
+      <div class="ps-container ps-panes" id="game" hidden>
+        <div class="ps-pane ps-pane--sticky">
+          <p class="ps-turn" id="status" tabindex="-1" aria-live="polite"></p>
+          <div class="tray" id="tray"><div class="board" id="board" role="group" aria-label="The board"></div><div class="fx" id="fx" aria-hidden="true"></div></div>
+          <p class="ps-hint" id="hint" aria-live="polite"></p>
+        </div>
+        <div class="ps-pane">
+          <div class="ps-row actions">
+            <button type="button" id="grow">Grow</button>
+            <button type="button" id="split" aria-pressed="false">Split</button>
+          </div>
+          <div class="ps-row actions">
+            <button type="button" id="undo">Undo</button>
+            <button type="button" id="advice">Hint</button>
+            <button type="button" class="ps-btn--primary" id="again" hidden>Rematch</button>
+          </div>
+          <table class="armies" id="armies"></table>
+          <div class="who" data-screen="game"></div>
+          <details class="ps-details">
+            <summary>What happened</summary>
+            <ol class="log" id="log"></ol>
+          </details>
+          <button type="button" class="ps-btn--block" id="leave">New game</button>
+        </div>
+      </div>
+      <div class="ps-container app-foot">
+        <section class="built-with" aria-labelledby="built-with">
+          <h2 id="built-with">Built with</h2>
+          <div class="plugs">
+            <a class="plug" href="https://bracketdash.github.io/playset/">
+              <img src="https://bracketdash.github.io/hatchlings/images/playset.svg" alt="" width="56" height="56" loading="lazy" />
+              <span><b>Playset</b> The UI kit this game wears: phone-first controls, light and dark, and a help window, from one stylesheet.</span>
+            </a>
+          </div>
+        </section>
+        <footer class="ps-footer">
+          <p>This is open source. <a href="https://github.com/bracketdash/muster">See it on GitHub</a></p>
+        </footer>
+      </div>
+    </main>
+    <script src="https://cdn.jsdelivr.net/npm/playset@^1.3/playset.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/playset@^1.3/plugins/utils/playset-utils.js"></script>
+    <script src="https://bracketdash.github.io/hatchlings/speed.js"></script>
+    <script src="muster.js?v=91cd30a7"></script>
+    <script src="ai.js?v=2cd72f13"></script>
+    <script src="app.js?v=052b44df"></script>
+  </body>
+</html>
