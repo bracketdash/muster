@@ -180,8 +180,11 @@
       const lit = advice && (advice.at === i || advice.to === i);
       b.className = `sq${land[i] ? "" : " is-void"}${m && (m.type === "raise" || m.type === "place") ? ` is-raise army-${s.turn}` : m && !foe ? " is-go" : ""}${foe ? " is-foe" : ""}${armed === i ? " is-armed" : ""}${own ? " is-mine" : ""}${picked === i ? " is-picked" : ""}${lit ? " is-advice" : ""}${last && (last.at === i || last.to === i) ? " is-last" : ""}`;
       b.disabled = !land[i];
-      const html = (v ? pieceSvg(v) : "") + (foe ? `<span class="odds">${dice ? "Roll" : "Wins"}</span>` : "");
-      if (b.dataset.html !== html) { b.innerHTML = html; b.dataset.html = html; }
+      // The piece and its label apart: a piece that's still sliding in has to stay the same element.
+      if (b.dataset.v !== String(v)) { b.innerHTML = v ? pieceSvg(v) : ""; b.dataset.v = v; }
+      const odds = b.querySelector(".odds");
+      const label = foe ? `<span class="odds">${dice ? "Roll" : "Wins"}</span>` : "";
+      if ((odds?.outerHTML ?? "") !== label) { odds?.remove(); b.insertAdjacentHTML("beforeend", label); }
       if (own) b.setAttribute("aria-pressed", picked === i);
       else b.removeAttribute("aria-pressed");
       const say = !m ? "" : m.type === "place" ? "Place here." : m.type === "raise" ? "Raise a small here." : m.type === "split" ? "Split to here." : foe ? (dice ? "Attack: a roll of the dice." : "Attack: sure to win.") : "Move here.";
@@ -309,54 +312,79 @@
     if (Playset.calm()) return 0;
     const r = rate();
     const cells = $("board").children;
-    const pc = (i) => cells[i].querySelector(".pc");
-    const gap = (i, j) => { const a = cells[i]; const b = cells[j]; return [a.offsetLeft - b.offsetLeft, a.offsetTop - b.offsetTop]; };
-    const pop = [{ transform: "scale(0.3)", opacity: 0 }, { transform: "scale(1.15)", opacity: 1, offset: 0.7 }, { transform: "none" }];
-    if (m.type === "place" || m.type === "raise") pc(m.to).animate(pop, { duration: 260 / r, easing: "ease-out" });
-    else if (m.type === "grow") pc(m.at).animate([{ transform: "scale(0.7)" }, { transform: "scale(1.15)", offset: 0.6 }, { transform: "none" }], { duration: 300 / r, easing: "ease-out" });
-    else {
-      const way = m.type === "split" ? [m.at, m.to] : M.route(map, s, m.at, m.to);
-      const time = (170 * (way.length - 1) + 90) / r;
-      const slide = way.map((i) => { const [x, y] = gap(i, m.to); return { transform: `translate(${x}px, ${y}px)` }; });
-      if (m.type === "split") {
-        pc(m.to).animate(slide, { duration: time, easing: "ease-out" });
-        pc(m.at).animate([{ transform: "scale(1.25)" }, { transform: "none" }], { duration: time });
-        return time;
-      }
-      if (s.board[m.to] && won) {
-        // The piece that's taken stays until the other gets there.
-        ghost(s.board[m.to], m.to).animate([{ opacity: 1 }, { opacity: 1, offset: 0.65 }, { opacity: 0, transform: "scale(0.4)" }], { duration: time * 1.25, fill: "both" }).onfinish = clearGhosts;
-        pc(m.to).animate(slide, { duration: time, easing: "ease-in-out" });
-      } else if (!won) {
-        const g = ghost(s.board[m.at], m.to);
-        g.animate([...slide.map((k, i) => ({ ...k, opacity: 1, offset: (0.7 * i) / (slide.length - 1) })), { transform: "scale(0.4)", opacity: 0 }], { duration: time * 1.5, fill: "both" }).onfinish = clearGhosts;
-      } else pc(m.to).animate(slide, { duration: time, easing: "ease-in-out" });
-      // When an army breaks, the rest of it goes too.
-      const after = now().board;
-      s.board.forEach((v, i) => { if (v && !after[i] && i !== m.at && i !== m.to) ghost(v, i).animate([{ opacity: 1 }, { opacity: 1, offset: 0.65 }, { opacity: 0, transform: "scale(0.4)" }], { duration: time * 1.25, fill: "both" }); });
-      return time * 1.5;
+    // Squares are drawn in order, so without this a piece going up or left would pass under the ones it crosses.
+    const lift = (i, duration) => {
+      cells[i].animate([{ zIndex: 4 }, { zIndex: 4 }], { duration });
+      return cells[i].querySelector(".pc");
+    };
+    if (m.type === "place" || m.type === "raise") {
+      const duration = 260 / r;
+      lift(m.to, duration).animate([{ transform: "scale(0.3)", opacity: 0 }, { transform: "scale(1.15)", opacity: 1, offset: 0.7 }, { transform: "none" }], { duration, easing: "ease-out" });
+      return duration;
     }
-    return 300 / r;
+    const size = sizeOf(s.board[m.at]);
+    const was = (now) => `scale(${SCALE[size] / SCALE[now]})`; // as big as it was, drawn at the size it is now
+    if (m.type === "grow") {
+      const duration = 300 / r;
+      lift(m.at, duration).animate([{ transform: was(size + 1) }, { transform: "scale(1.15)", offset: 0.6 }, { transform: "none" }], { duration, easing: "ease-out" });
+      return duration;
+    }
+
+    const way = m.type === "split" ? [m.at, m.to] : M.route(map, s, m.at, m.to);
+    const duration = (170 * (way.length - 1) + 90) / r;
+    const slide = way.map((i) => ({ transform: `translate(${cells[i].offsetLeft - cells[m.to].offsetLeft}px, ${cells[i].offsetTop - cells[m.to].offsetTop}px)` }));
+    if (m.type === "split") {
+      lift(m.to, duration).animate(slide, { duration, easing: "ease-out" });
+      cells[m.at].querySelector(".pc").animate([{ transform: was(size - 1) }, { transform: "none" }], { duration, easing: "ease-out" });
+      return duration;
+    }
+
+    let end = duration;
+    /** A piece that's leaving waits for the attacker to arrive, then goes. */
+    const leave = (pc, delay) => {
+      const time = 240 / r;
+      end = Math.max(end, delay + time);
+      pc.animate([{ transform: "none", opacity: 1 }, { transform: "scale(0.4)", opacity: 0 }], { duration: time, delay, fill: "forwards", easing: "ease-in" }).onfinish = () => pc.remove();
+    };
+    const go = { duration, easing: "ease-in-out" };
+    if (won) {
+      lift(m.to, duration).animate(slide, go);
+      if (s.board[m.to]) {
+        const taken = ghost(s.board[m.to], m.to);
+        cells[m.to].prepend(taken); // under the piece that takes it
+        Object.assign(taken.style, { left: "2%", top: "2%" });
+        leave(taken, duration * 0.8);
+      }
+    } else {
+      const lost = ghost(s.board[m.at], m.to);
+      lost.animate(slide, go);
+      leave(lost, duration);
+    }
+    // When an army breaks, the rest of it goes once the battle is over.
+    const after = now().board;
+    const settled = end;
+    s.board.forEach((v, i) => { if (v && !after[i] && i !== m.at && i !== m.to) leave(ghost(v, i), settled); });
+    return end;
   }
+  /** A piece that's no longer on the board, drawn over a square for as long as it's needed. */
   function ghost(v, at) {
     const cell = $("board").children[at];
-    const box = $("board");
-    const el = document.createElement("div");
-    el.innerHTML = pieceSvg(v);
-    const pc = el.firstChild;
+    const box = document.createElement("div");
+    box.innerHTML = pieceSvg(v);
+    const pc = box.firstChild;
     const w = cell.offsetWidth * 0.96;
+    pc.classList.add("ghost");
     Object.assign(pc.style, { width: w + "px", height: w + "px", left: cell.offsetLeft + (cell.offsetWidth - w) / 2 + "px", top: cell.offsetTop + (cell.offsetHeight - w) / 2 + "px" });
-    if (cell.offsetParent !== box.parentNode) return pc;
     $("fx").append(pc);
     return pc;
   }
-  const clearGhosts = () => $("fx").replaceChildren();
 
   /** Stop whatever is still going on: the computer's next move, and a move being shown. */
   function stop() {
     clearTimeout(timer);
-    clearGhosts();
-    $("board").getAnimations({ subtree: true }).forEach((a) => a.cancel());
+    const tray = $("board").parentNode;
+    tray.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+    tray.querySelectorAll(".ghost").forEach((el) => el.remove());
   }
   /** The computer's turn, if it is, once the last move has been seen. */
   function next(wait = 0) {

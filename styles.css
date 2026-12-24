@@ -54,7 +54,7 @@
 
 /* Pieces on their way off the board. */
 .fx { inset: 0; pointer-events: none; position: absolute; z-index: 4; }
-.fx .pc { position: absolute; }
+.ghost { position: absolute; }
 
 #hint { color: var(--ps-ink); font-size: var(--ps-text-md); line-height: 1.45; margin: 10px 2px 0; min-height: 5.8em; }
 .die { background: var(--army); border-radius: 5px; color: var(--pip, #fff); display: inline-block; font-weight: 700; height: 1.45em; line-height: 1.45em; margin: 0 1px; text-align: center; width: 1.45em; }
