@@ -14,7 +14,7 @@
   /* ---------- what's going on ----------
      app.game is { cols, rows, land, steps }. Each step is { s, note, move, dice }: a position, and the move that
      led to it, in words too. The first is the start of the game (or the oldest one kept). */
-  const fresh = () => ({ screen: "setup", players: 2, seats: ["manual", "medium", "medium", "medium", "medium", "medium"], shape: "square", cols: 6, rows: 6, land: M.shape("square", 6, 6), rounds: 0, game: null });
+  const fresh = () => ({ screen: "setup", players: 2, seats: ["manual", "medium", "medium", "medium", "medium", "medium"], shape: "square", cols: 6, rows: 6, land: M.shape("square", 6, 6), sized: false, game: null });
   const app = Object.assign(fresh(), Playset.store.read(KEY, {}));
   let map = null;
   let picked = -1; // the piece chosen
@@ -28,6 +28,7 @@
   const now = () => step().s;
   const isAi = (p) => app.seats[p] !== "manual";
   const myTurn = () => !now().over && !isAi(now().turn);
+  const SIDE = [0, 0, 6, 6, 7, 8, 8]; // a good size of board for each number of players
   const cap = (n) => n + (n === 1 ? " square" : " squares");
 
   /* ---------- drawing pieces ---------- */
@@ -54,12 +55,12 @@
   });
   const playersCtl = Playset.choice($("players"), {
     label: "How many players", value: app.players, options: [2, 3, 4, 5, 6].map((n) => ({ id: n, name: String(n) })),
-    onPick: (n) => { app.players = n; makeSeats(); save(); renderSetup(); },
-  });
-  const endsCtl = Playset.choice($("ends"), {
-    label: "When the game ends", value: app.rounds,
-    options: [{ id: 0, name: "Last army standing" }, { id: 15, name: "15 rounds" }, { id: 30, name: "30 rounds" }],
-    onPick: (n) => { app.rounds = n; save(); renderSetup(); },
+    onPick: (n) => {
+      app.players = n;
+      makeSeats();
+      if (!app.sized && app.cols !== SIDE[n]) { app.cols = app.rows = SIDE[n]; cut(); } // until they've made a board of their own
+      else { save(); renderSetup(); }
+    },
   });
   /** Cut the board to the shape chosen. */
   function cut() {
@@ -94,7 +95,6 @@
     const wrong = M.problem(cols, rows, land, players);
     $("plan-hint").innerHTML = wrong ? `<b class="bad">${wrong}</b>` : `${cap(land.filter(Boolean).length)}. Tap one to take it out or put it back.`;
     $("start").disabled = !!wrong;
-    $("ends-hint").textContent = app.rounds ? `After round ${app.rounds}, the strongest army wins${app.players === 2 ? ", once it’s at least 2 ahead" : ", as soon as one is ahead"}. A small counts 1, a medium 2 and a large 3.${app.players > 2 ? " The first turn moves along by one army each round, so nobody always goes last." : ""}` : "This can be a long game: a piece you lose can be raised again.";
     $("resume").hidden = !app.game;
     placeSeats();
   }
@@ -103,12 +103,14 @@
     const b = e.target.closest(".sq");
     if (!b) return;
     app.land[+b.dataset.i] = !app.land[+b.dataset.i];
+    app.sized = true;
     save();
     renderSetup();
   });
   for (const b of document.querySelectorAll("[data-size]"))
     b.addEventListener("click", () => {
       app[b.dataset.size] += +b.dataset.by;
+      app.sized = true;
       cut();
     });
   $("another").addEventListener("click", cut);
@@ -131,13 +133,13 @@
   }
 
   $("start").addEventListener("click", () => {
-    const { cols, rows, land, players, rounds } = app;
-    begin({ cols, rows, land: land.slice(), players, rounds });
+    const { cols, rows, land, players } = app;
+    begin({ cols, rows, land: land.slice(), players });
   });
-  function begin({ cols, rows, land, players, rounds }) {
+  function begin({ cols, rows, land, players }) {
     stop();
     map = M.makeMap(cols, rows, land);
-    const s = M.newGame(map, players, rounds, Math.floor(Math.random() * players));
+    const s = M.newGame(map, players, Math.floor(Math.random() * players));
     app.game = { cols, rows, land, steps: [{ s, note: `${NAMES[s.turn]} goes first.`, move: null, dice: false }] };
     show("game");
   }
@@ -189,8 +191,7 @@
 
     const who = NAMES[s.turn];
     const ai = !s.over && isAi(s.turn);
-    const late = s.rounds && s.round > s.rounds;
-    const round = M.placing(s) ? "" : s.rounds ? (late ? `Round ${s.round}, playing on: ` : `Round ${s.round} of ${s.rounds}: `) : `Round ${s.round}: `;
+    const round = `Round ${s.round}: `;
     $("status").textContent = s.over ? (s.winner === null ? "Nobody can move: a draw" : `${NAMES[s.winner]} wins!`)
       : M.placing(s) ? (ai ? `${who} is placing…` : `${who}: place a small piece (${s.left[s.turn]} left)`) : round + (ai ? `${who} is thinking…` : `${who}’s turn`);
 
@@ -249,10 +250,10 @@
   function renderArmies() {
     const s = now();
     const counts = M.countAll(s);
-    const scores = M.scores(s);
-    $("armies").innerHTML = `<caption class="ps-sr-only">Pieces on the board</caption><thead><tr><th scope="col">On the board</th><th scope="col">Small</th><th scope="col">Med.</th><th scope="col">Large</th>${s.rounds ? '<th scope="col">Strength</th>' : ""}</tr></thead><tbody>${counts.map((c, p) => {
-      const out = !M.placing(s) && !scores[p];
-      return `<tr class="${out ? "is-out" : ""}${!s.over && s.turn === p ? " is-turn" : ""}"><th scope="row"><span>${pieceSvg(M.piece(p, M.LARGE))}${NAMES[p]}${out ? '<span class="ps-sr-only"> is out</span>' : ""}</span></th>${[1, 2, 3].map((z) => `<td>${c[z]}<small>/${M.LIMIT[z]}</small></td>`).join("")}${s.rounds ? `<td>${scores[p]}</td>` : ""}</tr>`;
+    const armies = M.armies(s);
+    $("armies").innerHTML = `<caption class="ps-sr-only">Pieces on the board</caption><thead><tr><th scope="col">On the board</th><th scope="col">Small</th><th scope="col">Med.</th><th scope="col">Large</th><th scope="col">Lost</th></tr></thead><tbody>${counts.map((c, p) => {
+      const out = !M.placing(s) && !armies[p];
+      return `<tr class="${out ? "is-out" : ""}${!s.over && s.turn === p ? " is-turn" : ""}"><th scope="row"><span>${pieceSvg(M.piece(p, M.LARGE))}${NAMES[p]}${out ? '<span class="ps-sr-only"> is out</span>' : ""}</span></th>${[1, 2, 3].map((z) => `<td>${c[z]}<small>/${M.LIMIT[z]}</small></td>`).join("")}<td class="lost${!out && s.lost[p] === M.BREAK - 1 ? " is-last-chance" : ""}">${s.lost[p]}<small>/${M.BREAK}</small></td></tr>`;
     }).join("")}</tbody>`;
   }
 
@@ -279,15 +280,13 @@
         const [a, b] = rolls[rolls.length - 1];
         out.push(`${me} attacks ${NAMES[them]}, ${it} against ${its}: ${rolls.map(pair).join(" again, ")}. ${a > b ? `${me} wins, and takes the square.` : `${NAMES[them]} holds, and ${me} loses the ${it}.`}`);
       }
-      const left = M.scores(after);
-      for (const p of [s.turn, them]) if (!left[p]) out.push(`<b>${NAMES[p]} is out.</b>`);
+      const p = after.lost[them] > s.lost[them] ? them : s.turn;
+      const left = M.BREAK - after.lost[p];
+      if (!left) out.push(`<b>That’s ${M.BREAK} pieces lost: ${NAMES[p]} breaks, and is out.</b>`);
+      else if (!M.armies(after)[p]) out.push(`<b>${NAMES[p]} is out.</b>`);
+      else if (left === 1) out.push(`<b>One more loss and ${NAMES[p]} breaks.</b>`);
     }
     for (const p of after.passed) out.push(`${NAMES[p]} has nothing to do, so that turn is skipped.`);
-    if (after.over && after.winner !== null && after.rounds && M.scores(after).filter(Boolean).length > 1) {
-      const by = M.scores(after);
-      out.push(`That’s the end of round ${after.round}. ${NAMES[after.winner]} has the strongest army, at ${by[after.winner]}.`);
-    }
-    if (!after.over && after.first !== s.first) out.push(`${NAMES[after.first]} starts round ${after.round}.`);
     return out.join(" ");
   }
 
@@ -332,6 +331,9 @@
         const g = ghost(s.board[m.at], m.to);
         g.animate([...slide.map((k, i) => ({ ...k, opacity: 1, offset: (0.7 * i) / (slide.length - 1) })), { transform: "scale(0.4)", opacity: 0 }], { duration: time * 1.5, fill: "both" }).onfinish = clearGhosts;
       } else pc(m.to).animate(slide, { duration: time, easing: "ease-in-out" });
+      // When an army breaks, the rest of it goes too.
+      const after = now().board;
+      s.board.forEach((v, i) => { if (v && !after[i] && i !== m.at && i !== m.to) ghost(v, i).animate([{ opacity: 1 }, { opacity: 1, offset: 0.65 }, { opacity: 0, transform: "scale(0.4)" }], { duration: time * 1.25, fill: "both" }); });
       return time * 1.5;
     }
     return 300 / r;
@@ -435,7 +437,7 @@
   });
   $("again").addEventListener("click", () => {
     const { cols, rows, land } = app.game;
-    begin({ cols, rows, land, players: now().left.length, rounds: now().rounds });
+    begin({ cols, rows, land, players: now().left.length });
   });
   Playset.confirm($("leave"), { again: "Leave this game?", when: () => app.screen === "game" && !now().over, onConfirm: () => show("setup") });
 
@@ -477,13 +479,14 @@
     if (screen === "game") next();
   }
 
+  if (app.game && !app.game.steps?.[0]?.s?.lost) app.game = null; // from before armies could break
   makeSeats();
   try {
     show(app.screen === "game" && app.game ? "game" : "setup");
   } catch (e) {
     // A save that no longer fits: start afresh.
     Object.assign(app, fresh());
-    for (const [ctl, value] of [[shapeCtl, app.shape], [playersCtl, app.players], [endsCtl, app.rounds]]) ctl.set(value);
+    for (const [ctl, value] of [[shapeCtl, app.shape], [playersCtl, app.players]]) ctl.set(value);
     makeSeats();
     show("setup");
   }

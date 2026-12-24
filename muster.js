@@ -1,15 +1,18 @@
-/* Muster: the rules. Armies of small, medium and large pieces on a board of any shape, and the last
-   player with pieces on it wins. Works in the page and in Node, and never touches the page.
+/* Muster: the rules. Armies of small, medium and large pieces on a board of any shape. The last
+   army on it wins, and an army that loses BREAK pieces breaks: the rest of it leaves the board. Without
+   that, games went on almost forever, since a piece that's taken can be raised again the turn after.
+   Works in the page and in Node, and never touches the page.
 
    A map is { cols, rows, land, adj, dist }: `land` is true for each square that's part of the board,
    and squares touch up, down, left and right.
-   A state is { board, turn, first, left, count, round, rounds, passed, over, winner }:
+   A state is { board, turn, first, left, lost, quiet, count, round, passed, over, winner }:
      board   one number for each square: 0 for empty, or player * 4 + size (1 small, 2 medium, 3 large)
-     first   who starts this round: at first, whoever placed first
+     first   who placed first, and so starts each round
      left    how many pieces each player still has to place; the first turns are for placing them
+     lost    how many pieces each player has lost in battle
+     quiet   turns since the last battle, so the AI can lose patience
      count   turns played, so the page can tell one position from another
      round   1 for everyone's first turn after placing, and up by one each time around
-     rounds  the round after which an army that's far enough ahead wins, or 0 to play until one player is left
      passed  players who were skipped just before this turn, because they had nothing they could do
    A move is { type, at, to }: place, raise, grow, split or move. A move onto someone's piece is a battle;
    between pieces of the same size, `won` says how the dice fell. */
@@ -25,9 +28,8 @@
   const SIZES = ["", "small", "medium", "large"];
   const LIMIT = [0, 6, 4, 2]; // pieces of each size a player has, so the most on the board at once
   const REACH = [0, 3, 2, 1]; // how far each size moves
+  const BREAK = 6; // an army that has lost this many, half of what it has, breaks
   const START = [0, 0, 4, 3, 3, 2, 2]; // small pieces to begin with, by number of players
-  /** How far ahead ends a game set to a number of rounds. For two, 1 is only what going last is worth. */
-  const leadFor = (players) => (players === 2 ? 2 : 1);
   const MIN_SIDE = 3;
   const MAX_SIDE = 10;
   const MAX_PLAYERS = 6;
@@ -108,8 +110,8 @@
 
   /* ---------- a game ---------- */
 
-  const newGame = (map, players, rounds = 0, first = 0) => ({
-    board: map.land.map(() => 0), turn: first, first, left: Array.from({ length: players }, () => START[players]), count: 0, round: 1, rounds, passed: [], over: false, winner: null,
+  const newGame = (map, players, first = 0) => ({
+    board: map.land.map(() => 0), turn: first, first, left: Array.from({ length: players }, () => START[players]), lost: new Array(players).fill(0), quiet: 0, count: 0, round: 1, passed: [], over: false, winner: null,
   });
   const placing = (s) => s.left.some((n) => n > 0);
 
@@ -120,8 +122,8 @@
     return out;
   }
 
-  /** How strong each army is, for a game that ends on a round: 1 for a small, 2 for a medium, 3 for a large. */
-  const scores = (s) => countAll(s).map((c) => c[SMALL] + 2 * c[MEDIUM] + 3 * c[LARGE]);
+  /** Who still has pieces on the board. */
+  const armies = (s) => countAll(s).map((c) => c[SMALL] + c[MEDIUM] + c[LARGE] > 0);
 
   /** Every square a piece could stop on: empty ones as { to }, and battles as { to, foe }.
       It can turn on the way, but every square it passes through has to be empty. */
@@ -196,11 +198,15 @@
   /** Does this move come down to the dice? */
   const needsDice = (s, m) => m.type === "move" && s.board[m.to] !== 0 && sizeOf(s.board[m.to]) === sizeOf(s.board[m.at]);
 
+  /** Who loses a piece in this battle. */
+  const loser = (s, m, won) => (needsDice(s, m) && !won ? s.turn : ownerOf(s.board[m.to]));
+
   /** The state after a move. For a battle between equals, `won` is whether the attacker won the roll. */
   function play(map, s, m, won = true) {
     const board = s.board.slice();
     const me = s.turn;
-    let left = s.left;
+    let { left, lost } = s;
+    const battle = m.type === "move" && s.board[m.to] !== 0;
     if (m.type === "place") {
       left = left.slice();
       left[me]--;
@@ -211,8 +217,13 @@
     else {
       if (!needsDice(s, m) || won) board[m.to] = board[m.at];
       board[m.at] = 0;
+      if (battle) {
+        const p = loser(s, m, won);
+        lost = lost.slice();
+        if (++lost[p] >= BREAK) board.forEach((v, i) => { if (v && ownerOf(v) === p) board[i] = 0; });
+      }
     }
-    const next = { board, turn: me, first: s.first, left, count: s.count + 1, round: s.round, rounds: s.rounds, passed: [], over: false, winner: null };
+    const next = { board, turn: me, first: s.first, left, lost, quiet: battle || m.type === "place" ? 0 : s.quiet + 1, count: s.count + 1, round: s.round, passed: [], over: false, winner: null };
     const n = left.length;
     if (placing(next)) {
       do next.turn = (next.turn + 1) % n; while (!left[next.turn]);
@@ -222,24 +233,10 @@
     for (const v of board) if (v) alive[ownerOf(v)] = true;
     if (alive.filter(Boolean).length === 1) return { ...next, over: true, winner: alive.indexOf(true) };
     // On to the next player with something to do. If nobody has, the armies are locked: a draw.
-    const armies = alive.filter(Boolean).length;
-    for (let k = 1, p = me, newRound = false; k <= 2 * n; k++) {
-      p = (p + 1) % n;
-      if (p === next.first && m.type !== "place" && !newRound) {
-        newRound = true;
-        if (++next.round > s.rounds && s.rounds) {
-          const score = scores(next);
-          const [best, second] = score.slice().sort((a, b) => b - a);
-          if (best - second >= leadFor(n)) return { ...next, round: s.round, passed: [], over: true, winner: score.indexOf(best) };
-        }
-        // Acting last in the last round is worth a lot, so with a round limit the start moves along
-        // by one each round. Not with two armies left, where it would mean two turns in a row.
-        if (s.rounds && armies > 2) {
-          do next.first = (next.first + 1) % n; while (!alive[next.first]);
-          p = next.first;
-        }
-      }
-      if (!alive[p] || next.passed.includes(p)) continue;
+    for (let k = 1; k <= n; k++) {
+      const p = (me + k) % n;
+      if (p === s.first && m.type !== "place") next.round++;
+      if (!alive[p]) continue;
       if (canAct(map, next, p)) return { ...next, turn: p };
       next.passed.push(p);
     }
@@ -267,5 +264,5 @@
     return out;
   }
 
-  return { SMALL, MEDIUM, LARGE, SIZES, LIMIT, REACH, START, leadFor, MIN_SIDE, MAX_SIDE, MAX_PLAYERS, SHAPES, ownerOf, sizeOf, piece, makeMap, joined, problem, shape, newGame, placing, countAll, scores, reach, route, movesOf, getMoves, canAct, needsDice, play, rollOff };
+  return { SMALL, MEDIUM, LARGE, SIZES, LIMIT, REACH, BREAK, START, MIN_SIDE, MAX_SIDE, MAX_PLAYERS, SHAPES, ownerOf, sizeOf, piece, makeMap, joined, problem, shape, newGame, placing, countAll, armies, reach, route, movesOf, getMoves, canAct, needsDice, loser, play, rollOff };
 });

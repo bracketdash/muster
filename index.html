@@ -8,7 +8,7 @@
     <link rel="icon" href="https://bracketdash.github.io/hatchlings/images/egg.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/playset@^1.3/playset.css" />
     <link rel="stylesheet" href="https://bracketdash.github.io/hatchlings/plugs.css" />
-    <link rel="stylesheet" href="styles.css?v=6f30d4e5" />
+    <link rel="stylesheet" href="styles.css?v=6eda28d7" />
     <script>try { document.documentElement.dataset.psTheme = localStorage.getItem("ps-theme") || "auto"; } catch (e) { document.documentElement.dataset.psTheme = "auto"; }</script>
     <meta name="theme-color" content="#28343f" />
   </head>
@@ -41,7 +41,7 @@
             </ul>
             <p>If you have nothing you can do, your turn is skipped.</p>
             <h3>How it ends</h3>
-            <p>Normally, when only one army is left. That can take a very long time, since a piece you lose can be raised again next turn. So you can choose a number of rounds instead: after that many, the strongest army wins. If it’s too close, you play on until one is ahead, by at least 2 in a game for two. A small counts 1, a medium 2 and a large 3. In these games the first turn moves along by one army each round while three or more are left, so nobody always goes last.</p>
+            <p>The last army on the board wins. A piece you lose goes back in the box, so you can raise it again. But an army that has lost 6 pieces, half of what it has, <b>breaks</b>: the rest of it leaves the board, and it’s out.</p>
             <h3>Tips</h3>
             <ul>
               <li>An army with no empty squares beside it can’t raise. Hem it in, then finish it off.</li>
@@ -68,9 +68,6 @@
           <h2 class="ps-label">Players</h2>
           <div id="players" class="ps-segmented--block"></div>
           <div class="who" data-screen="setup"><div id="seats"></div></div>
-          <h2 class="ps-label">The game ends</h2>
-          <div id="ends" class="ps-segmented--block"></div>
-          <p class="ps-hint" id="ends-hint"></p>
           <button type="button" class="ps-btn--primary ps-btn--block" id="start">Start</button>
           <button type="button" class="ps-btn--block" id="resume" hidden>Back to your game</button>
         </div>
@@ -119,8 +116,8 @@
     <script src="https://cdn.jsdelivr.net/npm/playset@^1.3/playset.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/playset@^1.3/plugins/utils/playset-utils.js"></script>
     <script src="https://bracketdash.github.io/hatchlings/speed.js"></script>
-    <script src="muster.js?v=91cd30a7"></script>
-    <script src="ai.js?v=2cd72f13"></script>
-    <script src="app.js?v=052b44df"></script>
+    <script src="muster.js?v=e63a086e"></script>
+    <script src="ai.js?v=fdcfd072"></script>
+    <script src="app.js?v=eb2f14da"></script>
   </body>
 </html>

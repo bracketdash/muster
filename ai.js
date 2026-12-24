@@ -24,7 +24,7 @@
   const WIN = 1000;
 
   /* What a player is judged on besides its pieces. */
-  const TUNE = { open: 0.35, hunt: 0.07, risk: 0.3, alone: 1.2, rival: 0.5 };
+  const TUNE = { open: 0.35, hunt: 0.07, risk: 0.3, alone: 1.2, rival: 0.5, loss: 2.5, dare: 0.06 };
 
   /** How strong each player is, 0 for anyone who's out: its pieces, the empty squares it could raise on,
       and bigger pieces closing in on smaller ones. */
@@ -59,8 +59,10 @@
         if (prey < 99) v -= tune.hunt * Math.min(prey, 8);
         if (danger) v -= tune.risk * WORTH[size];
       }
-      // A player with nowhere left to raise can't replace what it loses. That's how a game is won.
+      // A player with nowhere left to raise can't replace what it loses.
       v += tune.open * Math.min(room, 5) - tune.alone / list.length;
+      // Pieces come back, but losses don't: too many and the army breaks.
+      v += tune.loss * (M.BREAK - s.lost[p]);
       out[p] = Math.max(0.2, v + 1);
     }
     return out;
@@ -138,13 +140,23 @@
   function choose(map, s, level = "high", random = Math.random) {
     if (M.placing(s)) return choosePlace(map, s, level, random);
     const { widths, slip } = LEVELS[level] || level;
+    // Two armies at full strength could each wait for the other forever. The longer it's been since a
+    // battle, the more it fancies one, or a step toward one.
+    const dare = TUNE.dare * Math.max(0, s.quiet / s.left.length - 3);
+    const gap = (m, from) => {
+      let near = 99;
+      s.board.forEach((v, i) => { if (v && ownerOf(v) !== s.turn && sizeOf(v) <= sizeOf(s.board[m.at])) near = Math.min(near, map.dist[from][i]); });
+      return near;
+    };
+    const fancy = (m) => (!dare || m.type !== "move" ? 0 : s.board[m.to] ? dare : 0.3 * dare * Math.max(0, gap(m, m.at) - gap(m, m.to)));
     const list = ranked(map, s);
+    if (dare) list.sort((a, b) => b.score + fancy(b.move) - a.score - fancy(a.move));
     const off = () => (slip ? (random() + random() - 1) * slip : random() * 1e-6);
     let best = null;
     let score = -Infinity;
     for (const { move, score: now } of widths.length ? list.slice(0, widths[0]) : list) {
       // Taking the last piece on the board ends the game: no need to look further.
-      const v = (widths.length ? worth(after(map, s, move, (x) => look(map, x, widths, 1)), s.turn) : now) + off() + (now > 10 ? WIN : 0);
+      const v = (widths.length ? worth(after(map, s, move, (x) => look(map, x, widths, 1)), s.turn) : now) + off() + fancy(move) + (now > 10 ? WIN : 0);
       if (v > score) { score = v; best = move; }
     }
     return best;

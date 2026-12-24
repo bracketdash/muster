@@ -12,7 +12,8 @@ function from(...lines) {
   const all = lines.join("").split("");
   const map = M.makeMap(cols, lines.length, all.map((c) => c !== "#"));
   const board = all.map((c) => ("abc".includes(c) ? "abc".indexOf(c) + 1 : "ABC".includes(c) ? "ABC".indexOf(c) + 5 : c === "x" ? 9 : 0));
-  return [map, { board, turn: 0, first: 0, left: all.includes("x") ? [0, 0, 0] : [0, 0], count: 0, round: 1, rounds: 0, passed: [], over: false, winner: null }];
+  const left = all.includes("x") ? [0, 0, 0] : [0, 0];
+  return [map, { board, turn: 0, first: 0, left, lost: left.slice(), quiet: 0, count: 0, round: 1, passed: [], over: false, winner: null }];
 }
 const list = (map, s, type, at) => M.getMoves(map, s).filter((m) => m.type === type && (at === undefined || m.at === at)).map((m) => m.to ?? m.at).sort((a, b) => a - b);
 
@@ -25,7 +26,7 @@ section("setup", () => {
   while (M.placing(s)) { order.push(s.turn); s = M.play(map, s, M.getMoves(map, s)[0]); }
   eq("they take turns placing", order, [0, 1, 2, 0, 1, 2, 0, 1, 2]);
   eq("then the first player acts", [s.turn, M.countAll(s).map((c) => c[1])], [0, [3, 3, 3]]);
-  s = M.newGame(map, 3, 0, 2);
+  s = M.newGame(map, 3, 2);
   const late = [];
   while (late.length < 12) { late.push(s.turn); s = M.play(map, s, M.getMoves(map, s)[0]); }
   eq("anyone can start", late, [2, 0, 1, 2, 0, 1, 2, 0, 1, 2, 0, 1]);
@@ -106,48 +107,33 @@ section("the end", () => {
   [map, s] = from("b.A.x");
   t = M.play(map, s, { type: "move", at: 0, to: 2 });
   eq("someone who's out is skipped", [t.over, t.turn], [false, 2]);
-  // A game set to end on a round.
-  const act = (type, at) => (s = M.play(map, s, { type, at }));
-  [map, s] = from("a.c", "...", "..A");
-  s.rounds = 1;
-  act("grow", 0);
-  eq("everyone gets the same number of turns", [s.over, s.round], [false, 1]);
-  act("grow", 8);
-  eq("then an army 2 ahead wins", [s.over, s.winner, M.scores(s)], [true, 0, [5, 2]]);
-  [map, s] = from("b..", "...", "..A");
-  s.rounds = 1;
-  act("grow", 0), act("grow", 8);
-  eq("1 ahead isn't enough: play on", [s.over, s.round, M.scores(s)], [false, 2, [3, 2]]);
-  [map, s] = from("a.A.x");
-  s.rounds = 1;
-  act("grow", 0), act("grow", 2), act("grow", 4);
-  eq("three level armies play on", [s.over, s.round], [false, 2]);
-  [map, s] = from("b.A.x");
-  s.rounds = 1;
-  act("grow", 0), act("grow", 2), act("grow", 4);
-  eq("but with more than two, 1 ahead is enough", [s.over, s.winner, M.scores(s)], [true, 0, [3, 2, 2]]);
-  // With a round limit, the start of the round moves along while three or more are left.
-  const turns = (rounds, picture, count) => {
-    [map, s] = from(...picture);
-    s.rounds = rounds;
-    const order = [];
-    for (let k = 0; k < count; k++) {
-      order.push(s.turn);
-      const mine = s.board.findIndex((v) => v && M.ownerOf(v) === s.turn);
-      const empty = map.adj[mine].find((j) => !s.board[j]);
-      s = M.play(map, s, empty === undefined ? M.getMoves(map, s)[0] : { type: "move", at: mine, to: empty });
-    }
-    return order.join("");
-  };
-  eq("three armies, with a round limit", turns(9, ["a#A#x", ".#.#."], 12), "012120201012");
-  eq("three armies, no limit", turns(0, ["a#A#x", ".#.#."], 9), "012012012");
-  eq("two armies never get two turns in a row", turns(9, ["a#A", ".#."], 6), "010101");
+  // An army that has lost 6 pieces breaks.
+  [map, s] = from("b.A", "..A", "a.C");
+  s.lost = [0, 4];
+  const take = { type: "move", at: 0, to: 2 };
+  t = M.play(map, s, take);
+  eq("a fifth loss is only counted", [t.lost, t.over, M.countAll(t)[1]], [[0, 5], false, [0, 1, 0, 1]]);
+  s.lost = [0, 5];
+  t = M.play(map, s, take);
+  eq("the sixth breaks it, and the rest goes", [t.lost, t.over, t.winner, t.board.filter(Boolean)], [[0, 6], true, 0, [2, 1]]);
+  eq("the position before is left alone", [s.lost, s.board[8]], [[0, 5], 7]);
+  [map, s] = from("aA.", "c.x");
+  s.lost = [5, 5, 0];
+  t = M.play(map, s, { type: "move", at: 0, to: 1 }, false);
+  eq("losing your own attack can break you", [t.lost, t.board, t.over, t.turn], [[6, 5, 0], [0, 5, 0, 0, 0, 9], false, 1]);
+  t = M.play(map, s, { type: "move", at: 0, to: 1 }, true);
+  eq("winning it breaks them", [t.lost, t.board, t.turn], [[5, 6, 0], [0, 1, 0, 3, 0, 9], 2]);
+  [map, s] = from("a.A");
+  t = M.play(map, s, { type: "move", at: 0, to: 1 });
+  eq("quiet turns are counted", [t.quiet, M.play(map, t, { type: "move", at: 2, to: 1 }).quiet], [1, 0]);
+  t = M.play(map, M.play(map, s, { type: "grow", at: 0 }), { type: "grow", at: 2 });
+  eq("the round goes up when it's back to the start", [t.round, t.turn], [2, 0]);
   // P2's large can't grow, and has nothing beside it.
   [map, s] = from("a.#x", "###.", "C#..");
   t = M.play(map, s, { type: "grow", at: 0 });
   eq("someone who can't act is passed over", [t.turn, t.passed], [2, [1]]);
   const lone = M.makeMap(2, 1, [true, true]);
-  const locked = M.play(lone, { board: [2, 7], turn: 0, left: [0, 0], count: 0, passed: [], over: false, winner: null }, { type: "grow", at: 0 });
+  const locked = M.play(lone, { board: [2, 7], turn: 0, left: [0, 0], lost: [0, 0], quiet: 0, count: 0, passed: [], over: false, winner: null }, { type: "grow", at: 0 });
   eq("two larges face to face can still fight", [locked.over, locked.turn], [false, 1]);
 });
 
@@ -184,7 +170,7 @@ section("against a plain version of the rules", () => {
     return [...out].sort();
   };
   const name = (m) => [m.type, m.at, m.to].filter((x) => x !== undefined).join(" ");
-  let wrong = 0, over = 0, doubled = 0, seen = 0, stuck = 0;
+  let losses = 0, wrong = 0, over = 0, doubled = 0, seen = 0, stuck = 0;
   for (let g = 0; g < 150; g++) {
     const players = 2 + (g % 5), side = 5 + (g % 3);
     const map = M.makeMap(side, side, M.shape(["square", "cross", "ring", "wild"][g % 4], side, side, random));
@@ -199,12 +185,26 @@ section("against a plain version of the rules", () => {
         for (let p = 0; p < players; p++) if (M.canAct(map, s, p) !== M.movesOf(map, s, p).length > 0) stuck++;
         if (M.countAll(s).some((c) => c.some((x, z) => x > M.LIMIT[z]))) over++;
       }
-      s = M.play(map, s, moves[Math.floor(random() * moves.length)], random() < 0.5);
+      const m = moves[Math.floor(random() * moves.length)];
+      const next = M.play(map, s, m, random() < 0.5);
+      // Pieces are only ever lost in battle: one at a time, and all that's left when an army breaks.
+      const a = M.countAll(s), b = M.countAll(next), sum = (c) => c[1] + c[2] + c[3];
+      const fight = m.type === "move" && s.board[m.to];
+      for (let p = 0; p < players; p++) {
+        const more = next.lost[p] - s.lost[p];
+        const broke = more && next.lost[p] === 6;
+        if (more && !fight) losses++;
+        if (broke ? sum(b[p]) : fight && sum(a[p]) - sum(b[p]) !== more) losses++;
+        if (!sum(b[p]) && !M.placing(next) && next.turn === p && !next.over) losses++;
+      }
+      if (fight && next.lost.reduce((x, y) => x + y) !== s.lost.reduce((x, y) => x + y) + 1) losses++;
+      s = next;
     }
   }
   check("plenty of positions", seen > 10000, seen);
   eq("the same moves in every one", wrong, 0);
   eq("none listed twice", doubled, 0);
+  eq("every battle costs one army one piece, and nothing else does", losses, 0);
   eq("nobody goes over the limits", over, 0);
   eq("who can act agrees with the list of moves", stuck, 0);
 });

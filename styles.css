@@ -76,6 +76,7 @@
 .armies tbody th span { align-items: center; display: flex; gap: 6px; }
 .armies .pc { flex: none; height: 24px; width: 24px; }
 .armies small { color: var(--ps-muted); font-size: inherit; }
+.armies .is-last-chance, .armies .is-last-chance small { color: var(--ps-danger); font-weight: 700; }
 .armies .is-turn { background: var(--ps-accent-soft); font-weight: 700; }
 .armies .is-turn th { font-weight: 700; }
 .armies .is-out { color: var(--ps-muted); text-decoration: line-through; }

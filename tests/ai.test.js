@@ -50,6 +50,9 @@ section("search", () => {
     }
     return best;
   };
+  // Losing patience changes what it picks on purpose, so leave that out here.
+  const { dare } = A.TUNE;
+  A.TUNE.dare = 0;
   let wrong = 0;
   for (let g = 0; g < 25; g++) {
     const players = 2 + (g % 2);
@@ -60,6 +63,7 @@ section("search", () => {
     const got = A.choose(map, x, { widths: [999], slip: 0 }, random);
     if (Math.abs(A.worth(mean(x, got, (y) => plain(y, 1)), x.turn) - best) > 1e-9) wrong++;
   }
+  A.TUNE.dare = dare;
   eq("agrees with a full search", wrong, 0);
 });
 
@@ -68,12 +72,26 @@ section("levels", () => {
   const match = (up, down, games) => {
     let won = 0;
     for (let g = 0; g < games; g++) {
-      let s = M.newGame(map, 2, 20);
+      let s = M.newGame(map, 2);
       for (let k = 0; k < 400 && !s.over; k++) { const m = A.choose(map, s, (s.turn + g) % 2 ? down : up, random); s = M.play(map, s, m, random() < 0.5); }
       if (s.over && (s.winner + g) % 2 === 0) won++;
     }
     return won;
   };
+  // Every game has to end by itself, however evenly matched the armies are.
+  let unfinished = 0;
+  for (let g = 0; g < 20; g++) {
+    const n = 2 + (g % 3), board = square(5 + (g % 3));
+    let s = M.newGame(board, n), k = 0;
+    while (!s.over && k++ < 600) { const m = A.choose(board, s, g % 2 ? "medium" : "low", random); s = M.play(board, s, m, random() < 0.5); }
+    if (!s.over) unfinished++;
+  }
+  eq("evenly matched armies finish their games", unfinished, 0);
+  // Two full armies with nothing to gain: sooner or later someone attacks.
+  const wall = M.makeMap(4, 1, [true, true, true, true]);
+  let s = state(wall, [[0, 0, 3], [1, 0, 3], [2, 1, 3], [3, 1, 3]]), k = 0;
+  while (!s.over && !s.lost.some(Boolean) && k++ < 400) s = M.play(wall, s, A.choose(wall, s, "high", random), random() < 0.5);
+  check("a standoff doesn't last", s.lost.some(Boolean), k);
   const a = match("medium", "low", 40);
   check("Mid beats Low", a >= 34, a + " of 40");
   const b = match("high", "medium", 8);
