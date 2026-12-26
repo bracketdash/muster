@@ -8,7 +8,6 @@
   const KEEP = 60; // positions kept for Undo and the list of what happened
   const NAMES = ["Blue", "Red", "Yellow", "Green", "Purple", "Gray"];
   const LEVEL = { low: "Low", medium: "Mid", high: "High" };
-  const rate = () => window.AnimationSpeed?.rate() ?? 1;
   const { ownerOf, sizeOf } = M;
 
   /* ---------- what's going on ----------
@@ -310,7 +309,7 @@
   /** Show what a move did, over a board that's already up to date. Returns how long it takes. */
   function animate(s, m, won) {
     if (Playset.calm()) return 0;
-    const r = rate();
+    const r = Playset.speed.rate();
     const cells = $("board").children;
     // Squares are drawn in order, so without this a piece going up or left would pass under the ones it crosses.
     const lift = (i, duration) => {
@@ -391,7 +390,7 @@
     clearTimeout(timer);
     const s = now();
     if (app.screen !== "game" || s.over || !isAi(s.turn)) return;
-    timer = setTimeout(() => act(AI.choose(map, now(), app.seats[now().turn])), wait + (step().dice ? 1100 : 420) / rate());
+    timer = setTimeout(() => act(AI.choose(map, now(), app.seats[now().turn])), wait + (step().dice ? 1100 : 420) / Playset.speed.rate());
   }
 
   function tap(i) {
